@@ -17,13 +17,36 @@ public class PaymentServlet extends HttpServlet {
         String method = request.getParameter("paymentMethod");
         double amount = Double.parseDouble(request.getParameter("amountPaid"));
 
+        // Append non-sensitive payment detail for the receipt
+        String recordedMethod = method;
+        if ("Online Banking (FPX)".equals(method)) {
+            String bank = request.getParameter("fpxBank");
+            if (bank != null && !bank.isEmpty()) {
+                recordedMethod = "FPX (" + bank + ")";
+            }
+        } else if ("Credit / Debit Card".equals(method)) {
+            String cardNum = request.getParameter("cardNumber");
+            if (cardNum != null) {
+                String digitsOnly = cardNum.replaceAll("\\D", "");
+                if (digitsOnly.length() >= 4) {
+                    String last4 = digitsOnly.substring(digitsOnly.length() - 4);
+                    recordedMethod = "Card (•••• " + last4 + ")";
+                }
+            }
+        } else if ("Touch 'n Go eWallet".equals(method)) {
+            String phone = request.getParameter("ewalletPhone");
+            if (phone != null && !phone.isEmpty()) {
+                recordedMethod = "TNG eWallet (" + phone + ")";
+            }
+        }
+
         try (Connection conn = DBConnection.getConnection()) {
             conn.setAutoCommit(false);
 
             PreparedStatement ps = conn.prepareStatement(
                 "INSERT INTO PAYMENTS (reservationID, paymentMethod, amountPaid, paymentStatus) VALUES (?, ?, ?, 'Paid')");
             ps.setInt(1, resId);
-            ps.setString(2, method);
+            ps.setString(2, recordedMethod);
             ps.setDouble(3, amount);
             ps.executeUpdate();
 

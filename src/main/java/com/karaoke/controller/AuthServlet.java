@@ -18,6 +18,8 @@ public class AuthServlet extends HttpServlet {
             handleLogin(request, response);
         } else if ("register".equals(action)) {
             handleRegister(request, response);
+        } else if ("redeem_vip".equals(action)) {
+            handleRedeemVip(request, response);
         }
     }
 
@@ -86,7 +88,6 @@ public class AuthServlet extends HttpServlet {
         String email = request.getParameter("email");
         String phone = request.getParameter("phone");
         String password = request.getParameter("password");
-        String custType = request.getParameter("custType");
 
         try (Connection conn = DBConnection.getConnection()) {
             conn.setAutoCommit(false);
@@ -105,23 +106,79 @@ public class AuthServlet extends HttpServlet {
             rs.next();
             int newId = rs.getInt(1);
 
-            if ("member".equals(custType)) {
-                PreparedStatement subPs = conn.prepareStatement(
+            // All new accounts start as Standard Guest (NON_MEMBER) until they redeem a VIP code
+            PreparedStatement subPs = conn.prepareStatement(
+                "INSERT INTO NON_MEMBER (customerID, guestDiscount) VALUES (?, 0.00)");
+            subPs.setInt(1, newId);
+            subPs.executeUpdate();
+
+            conn.commit();
+            response.sendRedirect("index.jsp?msg=Account+created!+Sign+in+and+enter+a+VIP+code+to+upgrade.");
+        } catch (Exception e) {
+            response.sendRedirect("register.jsp?error=" + e.getMessage());
+        }
+    }
+
+    private void handleRedeemVip(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        HttpSession session = request.getSession();
+        if (!"customer".equals(session.getAttribute("role"))) {
+            response.sendRedirect("index.jsp");
+            return;
+        }
+
+        int custId = (int) session.getAttribute("userId");
+        String rawCode = request.getParameter("vipCode");
+        if (rawCode == null || rawCode.trim().isEmpty()) {
+            response.sendRedirect("profile.jsp?error=" + java.net.URLEncoder.encode("Please enter a VIP code.", "UTF-8"));
+            return;
+        }
+        String code = rawCode.trim().toUpperCase();
+
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+
+            // Note: Change VIP_CODES to CODES if your Oracle table is named CODES
+            PreparedStatement chk = conn.prepareStatement(
+                "SELECT codeID, customerID FROM VIP_CODES WHERE UPPER(codeString) = ?");
+            chk.setString(1, code);
+            ResultSet rs = chk.executeQuery();
+
+            if (!rs.next()) {
+                response.sendRedirect("profile.jsp?error=" + java.net.URLEncoder.encode("Invalid VIP code. Please check and try again.", "UTF-8"));
+                return;
+            }
+            if (rs.getObject("customerID") != null) {
+                response.sendRedirect("profile.jsp?error=" + java.net.URLEncoder.encode("This VIP code has already been claimed.", "UTF-8"));
+                return;
+            }
+
+            PreparedStatement updCode = conn.prepareStatement(
+                "UPDATE VIP_CODES SET customerID = ?, claimedDate = SYSDATE WHERE codeID = ?");
+            updCode.setInt(1, custId);
+            updCode.setInt(2, rs.getInt("codeID"));
+            updCode.executeUpdate();
+
+            PreparedStatement delNon = conn.prepareStatement("DELETE FROM NON_MEMBER WHERE customerID = ?");
+            delNon.setInt(1, custId);
+            delNon.executeUpdate();
+
+            PreparedStatement chkMem = conn.prepareStatement("SELECT customerID FROM MEMBER WHERE customerID = ?");
+            chkMem.setInt(1, custId);
+            if (!chkMem.executeQuery().next()) {
+                PreparedStatement insMem = conn.prepareStatement(
                     "INSERT INTO MEMBER (customerID, membershipDate, membershipExpiry, membershipStatus) " +
                     "VALUES (?, SYSDATE, ADD_MONTHS(SYSDATE, 12), 'Active')");
-                subPs.setInt(1, newId);
-                subPs.executeUpdate();
-            } else {
-                PreparedStatement subPs = conn.prepareStatement(
-                    "INSERT INTO NON_MEMBER (customerID, guestDiscount) VALUES (?, 0.00)");
-                subPs.setInt(1, newId);
-                subPs.executeUpdate();
+                insMem.setInt(1, custId);
+                insMem.executeUpdate();
             }
 
             conn.commit();
-            response.sendRedirect("index.jsp?msg=Registration+successful");
+            session.setAttribute("isMember", true);
+            response.sendRedirect("profile.jsp?msg=" + java.net.URLEncoder.encode("VIP Membership Activated! You now get 10% off all bookings.", "UTF-8"));
         } catch (Exception e) {
-            response.sendRedirect("register.jsp?error=" + e.getMessage());
+            e.printStackTrace();
+            response.sendRedirect("profile.jsp?error=" + java.net.URLEncoder.encode("Error: " + e.getMessage(), "UTF-8"));
         }
     }
 }

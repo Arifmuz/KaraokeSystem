@@ -142,7 +142,7 @@
     <div class="p-3 border-bottom"><h5 class="fw-bold mb-0">Suite Status Management</h5></div>
     <div class="table-responsive">
       <table class="table table-modern mb-0">
-        <thead><tr><th>ID</th><th>Suite Name</th><th>Package</th><th>Capacity</th><th>Current Status</th><th class="text-end">Update Status</th></tr></thead>
+        <thead><tr><th>ID</th><th>Suite Name</th><th>Package</th><th>Capacity</th><th>Current Status</th></tr></thead>
         <tbody>
         <% ResultSet rRs = conn.createStatement().executeQuery(
              "SELECT r.roomID, r.roomName, p.packageName, r.capacity, r.status FROM ROOMS r JOIN PACKAGES p ON r.packageID = p.packageID ORDER BY r.roomID");
@@ -153,18 +153,63 @@
           <td><%= rRs.getString(3) %></td>
           <td><%= rRs.getInt(4) %> pax</td>
           <td><span class="badge bg-secondary-subtle text-secondary badge-pill"><%= rRs.getString(5) %></span></td>
-          <td class="text-end">
-            <form action="admin" method="POST" class="d-inline-flex gap-2">
-              <input type="hidden" name="action" value="update_room">
-              <input type="hidden" name="roomID" value="<%= rRs.getInt(1) %>">
-              <select name="status" class="form-select form-select-sm w-auto">
-                <option>Available</option><option>Occupied</option><option>Maintenance</option>
-              </select>
-              <button class="btn btn-dark btn-sm">Save</button>
-            </form>
-          </td>
         </tr>
         <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- VIP Promo Codes Management (Matches full container width) -->
+  <div class="card card-modern overflow-hidden mb-4">
+    <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div>
+        <h5 class="fw-bold mb-0">VIP Membership Codes</h5>
+        <p class="text-muted small mb-0">Generate promo codes for customers and track redemption status</p>
+      </div>
+      <form action="admin" method="POST" class="d-flex gap-2">
+        <input type="hidden" name="action" value="create_vip_code">
+        <input type="text" name="codeString" class="form-control form-control-sm text-uppercase" placeholder="New Code (e.g. VIP888)" required>
+        <button class="btn btn-brand btn-sm text-nowrap"><i class="bi bi-plus-lg me-1"></i> Add Code</button>
+      </form>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-modern table-hover mb-0">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Created By</th>
+            <th>Status</th>
+            <th>Assigned Customer</th>
+            <th>Claimed Date</th>
+          </tr>
+        </thead>
+        <tbody>
+        <%
+          try (Connection vcConn = DBConnection.getConnection();
+               ResultSet vcRs = vcConn.createStatement().executeQuery(
+                 "SELECT v.codeString, a.fullname AS adminName, c.fullName AS custName, c.email, TO_CHAR(v.claimedDate, 'YYYY-MM-DD') cdate " +
+                 "FROM VIP_CODES v " +
+                 "JOIN ADMIN a ON v.createdByAdminID = a.adminID " +
+                 "LEFT JOIN CUSTOMERS c ON v.customerID = c.customerID " +
+                 "ORDER BY v.codeID DESC")) {
+            while (vcRs.next()) {
+              String assignedName = vcRs.getString("custName");
+        %>
+          <tr>
+            <td class="fw-bold font-monospace"><%= vcRs.getString("codeString") %></td>
+            <td class="small text-muted"><%= vcRs.getString("adminName") %></td>
+            <td>
+              <% if (assignedName == null) { %>
+                <span class="badge bg-warning-subtle text-warning-emphasis badge-pill">Not Occupied</span>
+              <% } else { %>
+                <span class="badge bg-success-subtle text-success badge-pill">Claimed</span>
+              <% } %>
+            </td>
+            <td><%= assignedName != null ? assignedName + " (" + vcRs.getString("email") + ")" : "—" %></td>
+            <td class="small text-muted"><%= vcRs.getString("cdate") != null ? vcRs.getString("cdate") : "—" %></td>
+          </tr>
+        <% } } %>
         </tbody>
       </table>
     </div>
@@ -175,7 +220,7 @@
     <div class="p-3 border-bottom"><h5 class="fw-bold mb-0">All Customer Reservations</h5></div>
     <div class="table-responsive">
       <table class="table table-modern mb-0">
-        <thead><tr><th>ID</th><th>Customer</th><th>Suite</th><th>Date</th><th>Total</th><th>Status</th><th>Orig ID</th><th class="text-end">Action</th></tr></thead>
+        <thead><tr><th>ID</th><th>Customer</th><th>Suite</th><th>Date</th><th>Total</th><th>Status</th></tr></thead>
         <tbody>
         <% ResultSet resRs = conn.createStatement().executeQuery(
              "SELECT res.reservationID, c.fullName, r.roomName, TO_CHAR(res.reservationDate, 'YYYY-MM-DD'), res.totalPrice, res.status, res.originalReservationID " +
@@ -188,16 +233,6 @@
           <td><%= resRs.getString(4) %></td>
           <td class="fw-semibold">RM <%= String.format("%.2f", resRs.getDouble(5)) %></td>
           <td><span class="badge bg-primary-subtle text-primary badge-pill"><%= resRs.getString(6) %></span></td>
-          <td><%= resRs.getInt(7) > 0 ? "#" + resRs.getInt(7) : "—" %></td>
-          <td class="text-end">
-            <form action="admin" method="POST" class="d-inline-flex gap-2">
-              <input type="hidden" name="action" value="approve_res">
-              <input type="hidden" name="reservationID" value="<%= resRs.getInt(1) %>">
-              <select name="status" class="form-select form-select-sm w-auto">
-                <option>Confirmed</option><option>Completed</option><option>Cancelled</option>
-              </select>
-              <button class="btn btn-brand btn-sm">Update</button>
-            </form>
           </td>
         </tr>
         <% } } %>
@@ -205,7 +240,9 @@
       </table>
     </div>
   </div>
+  
 </div>
+
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>

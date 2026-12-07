@@ -50,6 +50,13 @@ public class AdminServlet extends HttpServlet {
                 ps.setInt(2, adminId);
                 ps.setInt(3, Integer.parseInt(request.getParameter("reservationID")));
                 ps.executeUpdate();
+            } else if ("create_vip_code".equals(action)) {
+                String newCode = request.getParameter("codeString").trim().toUpperCase();
+                PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO VIP_CODES (codeString, createdByAdminID) VALUES (?, ?)");
+                ps.setString(1, newCode);
+                ps.setInt(2, adminId);
+                ps.executeUpdate();
             }
             response.sendRedirect("admin-dashboard.jsp?msg=Updated+successfully");
         } catch (Exception e) {

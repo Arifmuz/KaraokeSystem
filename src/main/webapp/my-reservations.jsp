@@ -3,6 +3,7 @@
 <%
     if (!"customer".equals(session.getAttribute("role"))) { response.sendRedirect("index.jsp"); return; }
     int userId = (int) session.getAttribute("userId");
+    boolean isMember = Boolean.TRUE.equals(session.getAttribute("isMember"));
 %>
 <!DOCTYPE html>
 <html lang="en">
@@ -14,13 +15,14 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
     <link href="css/style.css" rel="stylesheet">
 </head>
-<body>
+<body data-vip="<%= isMember %>">
 <nav class="navbar navbar-expand-lg navbar-dark navbar-lounge mb-4">
   <div class="container">
     <a class="navbar-brand" href="rooms.jsp"><i class="bi bi-mic-fill text-info me-2"></i>P10 Family Karaoke</a>
     <div class="navbar-nav ms-auto align-items-center gap-2">
       <a class="nav-link" href="rooms.jsp">Suites</a>
       <a class="nav-link active fw-semibold" href="my-reservations.jsp">My Reservations</a>
+      <a class="nav-link" href="profile.jsp">Profile</a>
       <span class="badge bg-light text-dark ms-2"><%= session.getAttribute("userName") %></span>
       <a class="btn btn-outline-light btn-sm ms-2" href="auth?action=logout">Logout</a>
     </div>
@@ -121,19 +123,46 @@
         <div class="modal-body">
           <input type="hidden" name="action" value="reschedule">
           <input type="hidden" name="reservationID" id="reschedId">
+          <input type="hidden" name="newEnd" id="hiddenReschedEnd">
+
           <div class="mb-3">
             <label class="form-label fw-semibold small">New Date</label>
-            <input type="date" name="newDate" class="form-control" required>
+            <input type="date" name="newDate" id="reschedDate" class="form-control" required>
           </div>
-          <div class="row g-2">
+
+          <div class="row g-2 mb-3">
             <div class="col-6">
               <label class="form-label fw-semibold small">New Start Time</label>
-              <input type="time" name="newStart" class="form-control" required>
+              <select name="newStart" id="reschedStartSelect" class="form-select" onchange="updateReschedEnd()">
+                <option value="11:00">11:00 AM</option>
+                <option value="12:00">12:00 PM</option>
+                <option value="13:00">1:00 PM</option>
+                <option value="14:00">2:00 PM</option>
+                <option value="15:00">3:00 PM</option>
+                <option value="16:00">4:00 PM</option>
+                <option value="17:00">5:00 PM</option>
+                <option value="18:00">6:00 PM</option>
+                <option value="19:00">7:00 PM</option>
+                <option value="20:00" selected>8:00 PM</option>
+                <option value="21:00">9:00 PM</option>
+                <option value="22:00">10:00 PM</option>
+              </select>
             </div>
             <div class="col-6">
-              <label class="form-label fw-semibold small">New End Time</label>
-              <input type="time" name="newEnd" class="form-control" required>
+              <label class="form-label fw-semibold small">Duration</label>
+              <select id="reschedDurationSelect" class="form-select" onchange="updateReschedEnd()">
+                <option value="1">1 Hour</option>
+                <option value="2" selected>2 Hours</option>
+                <option value="3">3 Hours</option>
+                <option value="4">4 Hours</option>
+                <option value="5">5 Hours</option>
+              </select>
             </div>
+          </div>
+
+          <div class="bg-light rounded-3 p-2 px-3 small d-flex justify-content-between">
+            <span class="text-muted">New Session Slot:</span>
+            <span class="fw-semibold" id="reschedSummarySlot">8:00 PM – 10:00 PM</span>
           </div>
         </div>
         <div class="modal-footer border-0 pt-0">
@@ -146,12 +175,37 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 function openRescheduleModal(btn) {
   document.getElementById('reschedId').value = btn.dataset.id;
   document.getElementById('reschedTitle').innerText = 'Reschedule #' + btn.dataset.id + ' (' + btn.dataset.room + ')';
+
+  const today = new Date().toISOString().split('T')[0];
+  const dateInput = document.getElementById('reschedDate');
+  dateInput.min = today;
+  if (!dateInput.value) dateInput.value = today;
+
+  updateReschedEnd();
   new bootstrap.Modal(document.getElementById('rescheduleModal')).show();
+}
+
+function format12Hour(hour24) {
+  const h = hour24 % 24;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const displayH = h % 12 === 0 ? 12 : h % 12;
+  return displayH + ':00 ' + suffix;
+}
+
+function updateReschedEnd() {
+  const startVal = document.getElementById('reschedStartSelect').value;
+  const startHour = parseInt(startVal.split(':')[0], 10);
+  const hours = parseInt(document.getElementById('reschedDurationSelect').value, 10);
+  const endHour = startHour + hours;
+
+  document.getElementById('hiddenReschedEnd').value =
+    endHour >= 24 ? '23:59' : String(endHour).padStart(2, '0') + ':00';
+  document.getElementById('reschedSummarySlot').innerText =
+    format12Hour(startHour) + ' – ' + format12Hour(endHour);
 }
 </script>
 </body>
